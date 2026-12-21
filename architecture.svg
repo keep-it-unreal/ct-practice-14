@@ -118,23 +118,23 @@
   <rect class="group" x="50" y="1201" width="1562" height="272" rx="17"/>
   <text class="section" x="77" y="1240">Развёртывание и эксплуатация</text>
   <rect class="card" x="78" y="1263" width="233" height="67" rx="9"/>
-  <text class="heading" x="96" y="1290">Git</text>
-  <text class="note" x="96" y="1314">Коммит после ревью</text>
+  <text class="heading" x="96" y="1290">GitLab</text>
+  <text class="note" x="96" y="1314">Коммит или merge request</text>
   <rect class="card" x="399" y="1263" width="324" height="67" rx="9"/>
-  <text class="heading" x="418" y="1290">AWS CodeBuild</text>
-  <text class="note" x="418" y="1314">Тесты и сборка · VPC</text>
+  <text class="heading" x="418" y="1290">GitLab CI и Runner</text>
+  <text class="note" x="418" y="1314">Тесты → Trivy → сборка → Trivy</text>
   <rect class="card" x="811" y="1263" width="206" height="67" rx="9"/>
   <text class="heading" x="830" y="1290">Amazon ECR</text>
   <text class="note" x="830" y="1314">Docker-образы</text>
   <rect class="card" x="1105" y="1263" width="480" height="67" rx="9"/>
   <text class="heading" x="1124" y="1290">Amazon EKS</text>
-  <text class="note" x="1124" y="1314">Запуск по digest · CodeBuild → private API EKS</text>
+  <text class="note" x="1124" y="1314">Деплой по digest · Runner в VPC</text>
   <path class="aux" d="M 311 1296 H 397"/>
   <path class="aux" d="M 723 1296 H 809"/>
   <path class="aux" d="M 1017 1296 H 1103"/>
   <rect class="card" x="78" y="1351" width="477" height="91" rx="9"/>
   <text class="heading" x="96" y="1381">IAM · EKS Pod Identity · RBAC</text>
-  <text class="note" x="96" y="1407">Доступ pod → SQS и Secrets Manager</text>
+  <text class="note" x="96" y="1407">OIDC для Runner · Pod Identity для pod</text>
   <text class="note" x="96" y="1428">Secrets Manager → учётные данные RDS</text>
   <rect class="card" x="574" y="1351" width="515" height="91" rx="9"/>
   <text class="heading" x="593" y="1381">CloudWatch → Amazon SNS</text>

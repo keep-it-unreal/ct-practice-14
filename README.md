@@ -34,7 +34,7 @@ StockStream показывает текущие котировки акций и
 
 [Редактируемый исходник схемы (SVG)](architecture.svg)
 
-- **Сеть.** Amazon VPC `10.20.0.0/16`, три зоны A/B/C. В каждой зоне по публичной подсети (`10.20.1.0/24`–`10.20.3.0/24`), приватной подсети приложений (`10.20.11.0/24`–`10.20.13.0/24`) и изолированной подсети данных (`10.20.21.0/24`–`10.20.23.0/24`). Публичные подсети имеют маршрут через Internet Gateway. Узлы EKS, pod и задание CodeBuild получают частные IP. Исходящий доступ из подсетей приложений к AWS API и внешним зависимостям идёт через NAT Gateway своей зоны. У подсетей данных нет маршрута в интернет. SQS — региональный сервис AWS, доступный по HTTPS через интерфейсный VPC endpoint с private DNS.
+- **Сеть.** Amazon VPC `10.20.0.0/16`, три зоны A/B/C. В каждой зоне по публичной подсети (`10.20.1.0/24`–`10.20.3.0/24`), приватной подсети приложений (`10.20.11.0/24`–`10.20.13.0/24`) и изолированной подсети данных (`10.20.21.0/24`–`10.20.23.0/24`). Публичные подсети имеют маршрут через Internet Gateway. Узлы EKS, pod и защищённый GitLab Runner получают частные IP. Исходящий доступ из подсетей приложений к AWS API и внешним зависимостям идёт через NAT Gateway своей зоны. У подсетей данных нет маршрута в интернет. SQS — региональный сервис AWS, доступный по HTTPS через интерфейсный VPC endpoint с private DNS.
 - **Путь HTTPS.** Публичная запись Route 53 Alias для `quotes.example.com` указывает на DNS-имя internet-facing ALB. TLS завершается на ALB с сертификатом AWS Certificate Manager (ACM). AWS Load Balancer Controller по ресурсу Ingress создаёт ALB и регистрирует IP pod за сервисом `stockstream-api`. ALB передаёт HTTP на порт 8080 и проверяет `/readyz`. Для долгих SSE-запросов выбираем алгоритм least outstanding requests. Поток остаётся на выбранном pod до отключения. API сразу сбрасывает буфер при отправке события и пишет SSE-комментарий каждые 15 с при idle timeout ALB 60 с. [Ingress в Amazon EKS](https://docs.aws.amazon.com/eks/latest/userguide/alb-ingress.html) · [Алгоритмы ALB](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-target-group-attributes.html) · [Idle timeout ALB](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-load-balancer-attributes.html)
 - **Размещение и доступ.** Amazon EKS запускает три реплики API с распределением по зонам на EC2 Managed Node Group. Генератор и обработчик имеют по одной реплике, Kubernetes пересоздаёт их при сбое. ALB принимает снаружи TCP 443. Вход к API разрешён от ALB на 8080, к RDS — с узлов приложения на 5432, к интерфейсу SQS — с узлов приложения на 443. API имеет учётную запись БД с правом чтения, обработчик — с правом записи. IAM-роль генератора разрешает `SendMessage` во входную очередь, а роль обработчика — чтение и подтверждение обработки. RDS PostgreSQL Multi-AZ имеет основной узел и синхронный резерв в разных AZ. [RDS Multi-AZ](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html) · [SQS через AWS PrivateLink](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-internetwork-traffic-privacy.html)
 
@@ -58,20 +58,30 @@ StockStream показывает текущие котировки акций и
 | Хранение | S3, блочное, файловое хранилище | Amazon S3, Amazon EBS, файловое хранилище не требуется | S3 хранит зашифрованное состояние Terraform с версионированием. EBS — корневые диски EC2. Общей файловой системы у приложения нет. |
 | Хранение | CDN | ALB обслуживает небольшой интерфейс | Поток индивидуальных SSE-подключений не кешируется. |
 | Интеграции | Брокер, очереди, события, фоновые задачи | Amazon SQS Standard и DLQ, PostgreSQL `LISTEN/NOTIFY`, Deployment обработчика | SQS хранит входящие сообщения и повторяет доставку. PostgreSQL уведомляет все реплики API. Отдельный брокер или журнал Kafka для этих операций избыточен. |
-| Автоматизация | Git, CI/CD | Git, AWS CodeBuild, AWS CodeConnections | Коммит запускает тесты, сборку, публикацию в ECR и обновление EKS. CodeConnections даёт CodeBuild доступ к GitHub. |
+| Автоматизация | Git, CI/CD | GitLab CI/CD, GitLab Runner, BuildKit, Trivy | Merge request запускает тесты, проверки безопасности и сборку. Защищённая ветка публикует проверенный образ в ECR и обновляет API в EKS. |
 | Автоматизация | Terraform, Packer, Ansible | Terraform и управляемые образы EC2 для EKS | Terraform описывает инфраструктуру. Собственный AMI и ручная настройка узлов не требуются. |
 | Эксплуатация | Метрики, журналы, оповещения | CloudWatch Container Insights, метрики формата Prometheus, Fluent Bit, CloudWatch Logs, CloudWatch Alarms, SNS | Метрики pod и зависимостей, активные SSE, возраст очереди, ошибки и задержки. JSON-журналы приложений отправляются в CloudWatch Logs. CloudWatch Alarms уведомляет через SNS. |
 | Эксплуатация | Трассировка, аудит | ID запроса и события в журналах, CloudTrail, audit-логи EKS | Связь между этапами обработки прослеживается по ID. Для этих трёх компонентов отдельный сервис трассировки не нужен. |
 | Эксплуатация | Резервное копирование | Автоматические бэкапы RDS, PITR 7 дней | Восстановление экземпляра к выбранному времени. Периодическое тестовое восстановление проверяет RPO и RTO. |
 
-## 4. Развёртывание
+## 4. Развёртывание через GitLab CI/CD
 
-1. После ревью изменения попадают в защищённую основную ветку. Webhook Git запускает сборку CodeBuild в приватной подсети приложений. Сборка проверяет формат котировки, повтор события, транзакции PostgreSQL, интеграцию с тестовой очередью SQS и доставку обновления контрольному SSE-клиенту.
-2. При успешных тестах CodeBuild собирает Docker-образы API, генератора и обработчика и отправляет их в ECR. Образ помечается SHA коммита. В Deployment передаётся digest версии.
-3. CodeBuild обращается к приватному API EKS и применяет манифесты. Для API используется RollingUpdate с `maxUnavailable: 0` и `maxSurge: 1`. При выводе pod из обслуживания приложение прекращает принимать новые потоки и закрывает старые после периода ожидания, чтобы браузеры подключились заново. Для генератора и обработчика на обновлении допустима короткая пауза. После обновления проверяются готовность, чтение котировки и SSE.
-4. Если проверка не проходит, восстанавливаются манифесты с предыдущими digest. Изменения схемы БД выполняются отдельно миграцией, совместимой с предыдущим образом. Откат приложения сохраняет текущее состояние PostgreSQL и сообщения SQS.
+Merge request запускает проверки и сборку. После слияния в защищённую основную ветку GitLab повторяет этапы для нового коммита и развёртывает образ, если все проверки прошли.
 
-Terraform описывает VPC, подсети и маршруты, security groups, EKS, EC2 Managed Node Group и дополнения, ECR, RDS, очереди SQS и интерфейсный endpoint, IAM, доступ к EKS, ACM, запись Route 53 после создания ALB, контейнеры секретов, CodeBuild и мониторинг. Сам ALB создаётся контроллером по Ingress. Секреты загружаются в Secrets Manager отдельной операцией администратора, минуя Git и состояние Terraform. Роль CodeBuild может публиковать в ECR и обновлять манифесты в namespace приложения. Применять Terraform может роль инфраструктуры после ревью плана. Обычные разработчики работают через pull request и имеют доступ к журналам на чтение.
+| Этап | Что делает GitLab CI |
+|---|---|
+| Тесты | Запускает тесты приложения. Проверяются обработка котировки, повтор сообщения SQS и получение обновления через SSE. |
+| Проверка исходников | Trivy ищет секреты, уязвимые зависимости и ошибки конфигурации. |
+| Сборка | BuildKit собирает Docker-образ. GitLab передаёт этот образ следующему заданию как артефакт. |
+| Проверка образа | Trivy сканирует собранный образ. Найденный секрет или уязвимость уровня HIGH или CRITICAL останавливает публикацию и деплой. |
+| Публикация и деплой | GitLab Runner загружает проверенный образ в Amazon ECR с тегом версии на основе SHA коммита и обновляет Deployment в Amazon EKS по digest. |
+
+Проверки и сборка выполняются в изолированных заданиях GitLab. Деплой выполняет отдельный защищённый Runner внутри VPC, где ему доступен приватный API EKS. Runner получает временные учётные данные AWS по OIDC. Роль ограничена публикацией в репозиторий ECR приложения и доступом к целевому Deployment через EKS и Kubernetes RBAC. [GitLab OIDC для AWS](https://docs.gitlab.com/ci/cloud_services/aws/)
+
+EKS обновляет pod приложения постепенно. Для API используется RollingUpdate с `maxUnavailable: 0` и `maxSurge: 1`. После обновления проверяются готовность pod, чтение котировки и получение SSE. При неуспешной проверке Runner восстанавливает предыдущий digest. Миграции БД выполняются отдельно и сохраняют совместимость с предыдущей версией приложения.
+
+Terraform описывает VPC, подсети и маршруты, security groups, EKS, EC2 Managed Node Group, ECR, RDS, очереди SQS и интерфейсный endpoint, IAM, OIDC, доступ к EKS, ACM, запись Route 53, контейнеры секретов и мониторинг. ALB создаётся контроллером по Ingress. Секреты приложения хранятся в Secrets Manager. Изменения инфраструктуры применяет отдельная IAM-роль после ревью плана Terraform.
+
 
 ## 5. Проверка архитектуры
 
@@ -101,6 +111,6 @@ Terraform описывает VPC, подсети и маршруты, security g
 
 - [Amazon VPC и NAT Gateway](https://docs.aws.amazon.com/vpc/latest/userguide/vpc-nat-gateway.html) · [Route 53 Alias для ALB](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-to-elb-load-balancer.html)
 - [Amazon EKS Managed Node Groups](https://docs.aws.amazon.com/eks/latest/userguide/managed-node-groups.html) · [Масштабирование приложений EKS](https://docs.aws.amazon.com/eks/latest/best-practices/application.html) · [EKS Pod Identity](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html)
-- [AWS CodeBuild в VPC](https://docs.aws.amazon.com/codebuild/latest/userguide/vpc-support.html) · [Amazon ECR](https://docs.aws.amazon.com/AmazonECR/latest/userguide/what-is-ecr.html)
+- [GitLab CI/CD](https://docs.gitlab.com/ci/) · [Amazon ECR](https://docs.aws.amazon.com/AmazonECR/latest/userguide/what-is-ecr.html)
 - [AWS Secrets Manager](https://docs.aws.amazon.com/secretsmanager/latest/userguide/intro.html) · [CloudWatch и Prometheus в EKS](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/ContainerInsights-Prometheus-Setup.html)
 - [Восстановление Amazon RDS к выбранному времени](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PIT.html) · [Шифрование SQS](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-server-side-encryption.html)
