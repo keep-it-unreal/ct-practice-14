@@ -1,0 +1,147 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1660" height="1510" viewBox="0 0 1660 1510" role="img" aria-labelledby="title description">
+  <title id="title">Облачная архитектура StockStream в AWS</title>
+  <desc id="description">Браузер подключается через Route 53 и Application Load Balancer к API в EKS. Генератор и обработчик используют SQS через приватный endpoint. Обработчик сохраняет цены в PostgreSQL, а реплики API получают уведомления LISTEN/NOTIFY и рассылают их браузерам по SSE. Внизу показаны развёртывание, контроль доступа и мониторинг.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse" viewBox="0 0 8 8">
+      <path d="M 0 0 L 8 4 L 0 8 Z" fill="#176456"/>
+    </marker>
+    <marker id="aux-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" viewBox="0 0 8 8">
+      <path d="M 0 0 L 8 4 L 0 8 Z" fill="#516b80"/>
+    </marker>
+    <style>
+      text { font-family: Arial, sans-serif; fill: #222f3a; }
+      .title { font-size: 41px; font-weight: 700; }
+      .section { font-size: 24px; font-weight: 700; }
+      .heading { font-size: 20px; font-weight: 700; }
+      .body { font-size: 17px; }
+      .note, .label { font-size: 16px; }
+      .note { fill: #526170; }
+      .label { fill: #15574b; font-weight: 700; }
+      .edge, .duplex { fill: none; stroke: #176456; stroke-width: 2.5; marker-end: url(#arrow); }
+      .duplex { marker-start: url(#arrow); }
+      .aux { fill: none; stroke: #516b80; stroke-width: 2; stroke-dasharray: 6 5; marker-end: url(#aux-arrow); }
+      .card { fill: #fff; stroke: #a4b6c4; stroke-width: 1.4; }
+      .service { fill: #edf8f4; stroke: #6f9e94; stroke-width: 1.5; }
+      .group { fill: #f5f8fc; stroke: #bbcad8; stroke-width: 1.3; }
+    </style>
+  </defs>
+  <rect width="1660" height="1510" fill="#ffffff"/>
+  <text class="title" x="48" y="65">StockStream в AWS</text>
+  <text class="body" x="50" y="98">Котировки в реальном времени · регион AWS eu-central-1</text>
+
+  <!-- VPC и сетевые уровни -->
+  <rect x="371" y="240" width="1241" height="932" rx="19" fill="#fff" stroke="#698297" stroke-width="2"/>
+  <rect class="group" x="400" y="302" width="1181" height="133" rx="13"/>
+  <rect class="group" x="400" y="456" width="1181" height="490" rx="13"/>
+  <rect x="425" y="521" width="1131" height="267" rx="12" fill="#fff" stroke="#a4b6c4" stroke-dasharray="6 4"/>
+  <rect class="group" x="400" y="966" width="1181" height="182" rx="13"/>
+  <text class="section" x="400" y="279">Amazon VPC 10.20.0.0/16</text>
+  <text class="body" x="1310" y="278">AZ A · AZ B · AZ C</text>
+  <text class="heading" x="426" y="333">Публичные подсети</text>
+  <text class="body" x="426" y="362">A / B / C</text>
+  <text class="note" x="426" y="388">0.0.0.0/0 → Internet Gateway</text>
+  <text class="heading" x="426" y="488">Приватные подсети приложений</text>
+  <text class="note" x="426" y="511">A / B / C · частные IP · исходящий трафик через NAT своей AZ</text>
+  <text class="heading" x="449" y="552">Amazon EKS</text>
+  <text class="note" x="449" y="579">EC2 Managed Node Group · узлы в AZ A, B и C · приватный Kubernetes API</text>
+  <text class="heading" x="426" y="1004">Изолированные подсети данных</text>
+  <text class="note" x="426" y="1029">Группа подсетей в A / B / C</text>
+  <text class="note" x="426" y="1054">Без интернет-маршрута</text>
+
+  <!-- Вход и привязка DNS -->
+  <rect class="card" x="50" y="135" width="280" height="71" rx="10"/>
+  <text class="heading" x="72" y="165">Браузер</text>
+  <text class="body" x="72" y="190">Список, котировка, SSE</text>
+  <rect class="card" x="533" y="135" width="398" height="71" rx="10"/>
+  <text class="heading" x="555" y="165">Amazon Route 53</text>
+  <text class="body" x="555" y="190">quotes.example.com · Alias на ALB</text>
+  <path class="aux" d="M 330 169 H 531"/>
+  <text class="note" x="395" y="154">Запрос DNS</text>
+  <path class="aux" d="M 905 206 V 336"/>
+  <text class="note" x="917" y="230">Alias</text>
+  <path class="duplex" d="M 184 207 V 370 H 801"/>
+  <rect x="193" y="335" width="166" height="25" fill="#fff"/>
+  <text class="label" x="203" y="354">HTTPS 443 / SSE</text>
+  <rect class="service" x="802" y="336" width="375" height="79" rx="10"/>
+  <text class="heading" x="823" y="366">Application Load Balancer</text>
+  <text class="body" x="823" y="392">A / B / C · TLS 443 · сертификат ACM</text>
+  <rect class="card" x="1203" y="336" width="348" height="79" rx="10"/>
+  <text class="heading" x="1224" y="366">NAT Gateway</text>
+  <text class="body" x="1224" y="392">По одному на AZ · Elastic IP</text>
+  <path class="duplex" d="M 1094 416 V 478 H 1384 V 607"/>
+  <text class="label" x="1130" y="468">HTTP 8080 · SG ALB → SG узлов</text>
+  <text class="note" x="1396" y="537">Ingress → Service</text>
+  <text class="note" x="1396" y="558">IP pod, /readyz</text>
+
+  <!-- Приложение -->
+  <rect class="service" x="451" y="608" width="284" height="85" rx="10"/>
+  <text class="heading" x="471" y="639">Генератор</text>
+  <text class="body" x="471" y="665">Deployment · 1 pod</text>
+  <rect class="service" x="779" y="608" width="315" height="85" rx="10"/>
+  <text class="heading" x="799" y="639">Обработчик котировок</text>
+  <text class="body" x="799" y="665">Deployment · 1 pod</text>
+  <rect class="service" x="1137" y="608" width="395" height="85" rx="10"/>
+  <text class="heading" x="1157" y="639">StockStream API</text>
+  <text class="body" x="1157" y="665">Deployment · по pod в A / B / C · HPA</text>
+
+  <!-- SQS -->
+  <rect class="card" x="50" y="802" width="284" height="126" rx="11"/>
+  <text class="heading" x="71" y="833">Amazon SQS</text>
+  <text class="body" x="71" y="859">Standard · quotes-in</text>
+  <text class="body" x="71" y="882">DLQ · quotes-errors</text>
+  <text class="note" x="71" y="908">Сервис AWS вне VPC</text>
+  <rect class="card" x="446" y="835" width="373" height="74" rx="10"/>
+  <text class="heading" x="466" y="864">VPC endpoint для SQS</text>
+  <text class="body" x="466" y="889">AWS PrivateLink · private DNS</text>
+  <path class="duplex" d="M 335 872 H 444"/>
+  <text class="label" x="351" y="858">HTTPS</text>
+  <path class="edge" d="M 547 694 V 834"/>
+  <text class="label" x="559" y="731">SendMessage · HTTPS 443</text>
+  <path class="duplex" d="M 832 694 V 810 H 753 V 834"/>
+  <text class="label" x="845" y="758">Receive / DeleteMessage</text>
+  <text class="note" x="845" y="780">HTTPS 443</text>
+
+  <!-- Данные и рассылка -->
+  <rect class="service" x="884" y="1030" width="645" height="95" rx="10"/>
+  <text class="heading" x="905" y="1060">Amazon RDS for PostgreSQL Multi-AZ</text>
+  <text class="body" x="905" y="1086">Последние котировки, ключи дедупликации, резервные копии PITR</text>
+  <text class="note" x="905" y="1111">Primary в AZ A · синхронный standby в AZ B</text>
+  <path class="edge" d="M 1068 694 V 1028"/>
+  <text class="label" x="904" y="858">Запись цены</text>
+  <text class="note" x="904" y="881">SQL/TLS 5432</text>
+  <path class="duplex" d="M 1329 694 V 1028"/>
+  <text class="label" x="1342" y="850">Снимок и уведомления</text>
+  <text class="note" x="1342" y="875">LISTEN / NOTIFY</text>
+  <text class="note" x="1342" y="897">SQL/TLS 5432</text>
+
+  <!-- Управление и эксплуатация -->
+  <rect class="group" x="50" y="1201" width="1562" height="272" rx="17"/>
+  <text class="section" x="77" y="1240">Развёртывание и эксплуатация</text>
+  <rect class="card" x="78" y="1263" width="233" height="67" rx="9"/>
+  <text class="heading" x="96" y="1290">Git</text>
+  <text class="note" x="96" y="1314">Коммит после ревью</text>
+  <rect class="card" x="399" y="1263" width="324" height="67" rx="9"/>
+  <text class="heading" x="418" y="1290">AWS CodeBuild</text>
+  <text class="note" x="418" y="1314">Тесты и сборка · VPC</text>
+  <rect class="card" x="811" y="1263" width="206" height="67" rx="9"/>
+  <text class="heading" x="830" y="1290">Amazon ECR</text>
+  <text class="note" x="830" y="1314">Docker-образы</text>
+  <rect class="card" x="1105" y="1263" width="480" height="67" rx="9"/>
+  <text class="heading" x="1124" y="1290">Amazon EKS</text>
+  <text class="note" x="1124" y="1314">Запуск по digest · CodeBuild → private API EKS</text>
+  <path class="aux" d="M 311 1296 H 397"/>
+  <path class="aux" d="M 723 1296 H 809"/>
+  <path class="aux" d="M 1017 1296 H 1103"/>
+  <rect class="card" x="78" y="1351" width="477" height="91" rx="9"/>
+  <text class="heading" x="96" y="1381">IAM · EKS Pod Identity · RBAC</text>
+  <text class="note" x="96" y="1407">Доступ pod → SQS и Secrets Manager</text>
+  <text class="note" x="96" y="1428">Secrets Manager → учётные данные RDS</text>
+  <rect class="card" x="574" y="1351" width="515" height="91" rx="9"/>
+  <text class="heading" x="593" y="1381">CloudWatch → Amazon SNS</text>
+  <text class="note" x="593" y="1407">EKS, ALB, RDS, SQS → метрики и журналы</text>
+  <text class="note" x="593" y="1428">CloudWatch Alarms → уведомления</text>
+  <rect class="card" x="1108" y="1351" width="477" height="91" rx="9"/>
+  <text class="heading" x="1127" y="1381">Terraform · S3 · CloudTrail</text>
+  <text class="note" x="1127" y="1407">Terraform → AWS, состояние в S3</text>
+  <text class="note" x="1127" y="1428">CloudTrail и EKS audit → аудит доступа</text>
+</svg>
